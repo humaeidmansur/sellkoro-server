@@ -1,6 +1,6 @@
 import { MongoClient, type Db } from "mongodb";
 
-const DATABASE_NAME = process.env.DB_NAME|| "sellkoro";
+const DATABASE_NAME = process.env.DB_NAME || "sellkoro";
 
 let client: MongoClient | undefined;
 let database: Db | undefined;
@@ -41,4 +41,15 @@ export function getDB(): Db {
   }
 
   return database;
+}
+
+export async function closeDB(): Promise<void> {
+  const currentClient = client;
+  client = undefined;
+  database = undefined;
+  connectionPromise = undefined;
+
+  if (currentClient) {
+    await currentClient.close();
+  }
 }
