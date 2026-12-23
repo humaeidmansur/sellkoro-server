@@ -1,8 +1,4 @@
-import type {
-  Request,
-  Response,
-  NextFunction,
-} from "express";
+import type { Request, Response, NextFunction } from "express";
 
 import {
   createRemoteJWKSet,
@@ -14,15 +10,12 @@ let JWKS: ReturnType<typeof createRemoteJWKSet> | undefined;
 function getJWKS() {
   if (JWKS) return JWKS;
 
-  if (!process.env.CLIENT_URL) {
-    throw new Error("CLIENT_URL is not configured");
+  if (!process.env.BETTER_AUTH_URL) {
+    throw new Error("BETTER_AUTH_URL is not configured");
   }
 
-  const clientURL = process.env.CLIENT_URL.replace(/\/+$/, "");
-
-  JWKS = createRemoteJWKSet(
-    new URL(`${clientURL}/api/auth/jwks`)
-  );
+  const baseURL = new URL(process.env.BETTER_AUTH_URL);
+  JWKS = createRemoteJWKSet(new URL("/api/auth/jwks", baseURL));
 
   return JWKS;
 }
@@ -41,9 +34,9 @@ export async function verifyToken(
     return;
   }
 
-  const [scheme, token] = authHeader.split(" ");
+  const [scheme, token, extra] = authHeader.trim().split(/\s+/);
 
-  if (scheme !== "Bearer" || !token) {
+  if (scheme !== "Bearer" || !token || extra) {
     res.status(401).json({
       message: "Use: Bearer <token>",
     });
@@ -51,15 +44,20 @@ export async function verifyToken(
   }
 
   try {
-    const { payload } = await jwtVerify(token, getJWKS());
+    const baseURL = new URL(process.env.BETTER_AUTH_URL!);
+    const { payload } = await jwtVerify(token, getJWKS(), {
+      issuer: baseURL.origin,
+      audience: baseURL.origin,
+      algorithms: ["EdDSA"],
+    });
 
-    (req as Request & { user: typeof payload }).user = payload;
+    req.user = payload;
 
     next();
   } catch (error: unknown) {
     console.error(
       "JWT verification failed:",
-      error instanceof Error ? error.message : error
+      error instanceof Error ? error.message : "Unknown verification error"
     );
 
     res.status(401).json({
