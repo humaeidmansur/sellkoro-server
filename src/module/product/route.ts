@@ -11,6 +11,7 @@ import {
   searchProducts,
   updateProduct,
   deleteProduct,
+  getMyListings,
 } from "./controller.js";
 import { verifyToken } from "../../middleware/verifyToken.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
@@ -20,12 +21,13 @@ const router = express.Router();
 const adminRouter = express.Router();
 
 router.post("/", verifyToken, verifySeller, createProduct);
+router.get("/seller/mine", verifyToken, verifySeller, getMyListings);
 router.get("/featured", getFeaturedProducts);
 router.get("/search", searchProducts);
 router.get("/", getAllProducts);
 router.get("/:id", getProductById);
-router.put("/:id", verifyToken, updateProduct);
-router.delete("/:id", verifyToken, verifyAdmin, deleteProduct);
+router.put("/:id", verifyToken, verifySeller, updateProduct);
+router.delete("/:id", verifyToken, verifySeller, deleteProduct);
 
 adminRouter.get("/admin/products", verifyToken, verifyAdmin, getAdminProducts);
 adminRouter.get(

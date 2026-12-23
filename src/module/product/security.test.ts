@@ -4,6 +4,7 @@ import {
   hasOnlyListingFields,
   publicProductProjection,
   toPublicProduct,
+  validateListingInput,
 } from "./public-fields.js";
 
 test("listing input accepts supported public listing fields", () => {
@@ -24,6 +25,21 @@ test("listing input accepts supported public listing fields", () => {
     }),
     true,
   );
+});
+
+test("listing validation accepts a valid create and rejects server-managed fields", () => {
+  const valid = validateListingInput({
+    title: "Used camera",
+    description: "A camera in good condition",
+    price: 250,
+    condition: "used",
+    category: "cameras",
+    location: "Auckland",
+    quantity: 1,
+  }, false);
+  assert.equal("data" in valid, true);
+  assert.equal("error" in validateListingInput({ title: "Edited", status: "approved" }, true), true);
+  assert.equal("error" in validateListingInput({ price: -1 }, true), true);
 });
 
 test("listing input rejects seller-private and internal fields", () => {

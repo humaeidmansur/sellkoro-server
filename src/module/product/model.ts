@@ -1,6 +1,6 @@
 import { ObjectId, type Document, type Filter } from "mongodb";
 import { getDB } from "../../config/db.js";
-import { publicProductProjection } from "./public-fields.js";
+import { publicProductProjection, sellerProductProjection } from "./public-fields.js";
 
 function productCollection() {
   return getDB().collection("products");
@@ -230,6 +230,31 @@ export function updateProductInDB(
   );
 }
 
+export async function listSellerProducts(
+  sellerId: string,
+  status: string | undefined,
+  page: number,
+  limit: number
+): Promise<AdminProductPage> {
+  const sellerValues = /^[0-9a-fA-F]{24}$/.test(sellerId)
+    ? [sellerId, new ObjectId(sellerId)]
+    : [sellerId];
+  const filter: Filter<Document> = {
+    sellerId: { $in: sellerValues },
+    ...(status ? { $and: [{ $or: [{ approvalStatus: status }, { listingStatus: status }, { status }] }] } : {}),
+  };
+  const collection = productCollection();
+  const [totalItems, data] = await Promise.all([
+    collection.countDocuments(filter),
+    collection.find(filter, { projection: sellerProductProjection })
+      .sort({ createdAt: -1, _id: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+  ]);
+  return { data, totalItems };
+}
+
 export async function listAdminProducts(
   status: ListingModerationStatus | undefined,
   page: number,
@@ -311,6 +336,22 @@ export async function reviewPendingProduct(
   );
 }
 
-export function deleteProductFromDB(id: string) {
-  return productCollection().deleteOne({ _id: new ObjectId(id) });
+export async function deleteProductFromDB(id: string, ownerId?: string) {
+  const sellerValues = ownerId && /^[0-9a-fA-F]{24}$/.test(ownerId)
+    ? [ownerId, new ObjectId(ownerId)]
+    : ownerId ? [ownerId] : undefined;
+  const filter: Filter<Document> = {
+    _id: new ObjectId(id),
+    ...(sellerValues ? { sellerId: { $in: sellerValues } } : {}),
+    orderReservationId: { $exists: false },
+  };
+  const product = await productCollection().findOne(filter, { projection: { _id: 1 } });
+  if (!product) return { deletedCount: 0, hasOrders: false };
+  const existingOrder = await getDB().collection("orders").findOne({
+    listingId: new ObjectId(id),
+    status: { $ne: "cancelled" },
+  }, { projection: { _id: 1 } });
+  if (existingOrder) return { deletedCount: 0, hasOrders: true };
+  const result = await productCollection().deleteOne(filter);
+  return { deletedCount: result.deletedCount, hasOrders: false };
 }

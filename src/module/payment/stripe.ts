@@ -64,7 +64,7 @@ export function getCheckoutRedirectUrls(orderId: string): {
   }
   const origin = new URL(clientUrl).origin;
   return {
-    successUrl: `${origin}/orders/${orderId}?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${origin}/orders/${orderId}?payment=cancelled`,
+    successUrl: `${origin}/checkout/success?orderId=${orderId}&session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${origin}/checkout/cancel?orderId=${orderId}`,
   };
 }

@@ -162,9 +162,10 @@ The slug may be omitted and generated from the name. Status example:
 | `GET /products/featured` | Public approved featured listings |
 | `GET /products/search?search=camera` | Public approved listings; `search` or `q` required |
 | `GET /products/:id` | Public approved listing |
+| `GET /products/seller/mine?status=pending&page=1&limit=12` | Approved seller; own listings only |
 | `POST /products` | Approved seller or admin; creates pending listing |
-| `PUT /products/:id` | Authenticated owner or admin |
-| `DELETE /products/:id` | Admin |
+| `PUT /products/:id` | Owning approved seller or admin; seller changes return to pending moderation |
+| `DELETE /products/:id` | Owning approved seller or admin; blocked for listings with non-cancelled order history |
 | `GET /admin/products` | Admin; optional `status=pending|approved|rejected`, `page`, `limit` |
 | `GET /admin/products/:id` | Admin |
 | `PATCH /admin/products/:id/approve` | Admin |
@@ -175,6 +176,8 @@ Public listing query parameters: `search`/`q`, `category`, `minPrice`,
 `sortBy` accepts `price`, `createdAt`, `title`, `condition`, or `location`;
 `order` accepts `asc` or `desc`; default page is 1 and limit is 12 (maximum
 100). Pending/rejected listings are not returned in public search or detail.
+Seller management responses contain listing and moderation fields only, never
+seller identity, private documents, or internal secrets.
 
 Example listing create body:
 
@@ -271,13 +274,17 @@ URL yourself. On Stripe return, display a processing/confirmation state and
 refresh `GET /orders/:id` or `GET /payments/:id`. The frontend redirect query
 is **not** proof of payment. Only a verified Stripe webhook changes persisted
 payment/order status. Configured redirect URLs are
-`{CLIENT_URL}/orders/:orderId?payment=success&session_id={CHECKOUT_SESSION_ID}`
-and `...?payment=cancelled`. Do not trust the query string as payment state.
+`{CLIENT_URL}/checkout/success?orderId=:orderId&session_id={CHECKOUT_SESSION_ID}`
+and `{CLIENT_URL}/checkout/cancel?orderId=:orderId`. Do not trust the query
+string as payment state.
 
 Stripe event delivery is verified with the raw request body and
 `STRIPE_WEBHOOK_SECRET`. Supported reconciliation events are Checkout session
 completed, async success/failure, and expiration. A failed/expired order
 currently needs a new order to retry payment.
+
+No persistent product image provider is configured in this project. Listing
+image URLs are accepted, but multipart image uploads are not available.
 
 ## Reviews
 

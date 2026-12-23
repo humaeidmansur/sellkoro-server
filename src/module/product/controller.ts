@@ -9,10 +9,11 @@ import {
   searchPublicProducts,
   updateProductInDB,
   deleteProductFromDB,
+  listSellerProducts,
   type ListingModerationStatus,
   type PublicProductQuery,
 } from "./model.js";
-import { hasOnlyListingFields, toPublicProduct } from "./public-fields.js";
+import { hasOnlyListingFields, toPublicProduct, validateListingInput } from "./public-fields.js";
 
 // Validate MongoDB ObjectId
 function isValidProductId(id: string): boolean {
@@ -310,9 +311,14 @@ export async function createProduct(
       });
       return;
     }
+    const validated = validateListingInput(body, false);
+    if ("error" in validated) {
+      res.status(400).json({ success: false, message: validated.error });
+      return;
+    }
 
     const productData = {
-      ...body,
+      ...validated.data,
       sellerId: req.user?.sub,
       approvalStatus: "pending",
       status: "pending",
@@ -339,6 +345,35 @@ export async function getAllProducts(
   res: Response
 ): Promise<void> {
   await listPublicProducts(req, res);
+}
+
+export async function getMyListings(req: Request, res: Response): Promise<void> {
+  const sellerId = req.user?.sub;
+  const pagination = parseAdminPage(req);
+  const rawStatus = req.query.status;
+  if (!sellerId || !isValidProductId(sellerId)) {
+    res.status(401).json({ success: false, message: "A valid seller session is required" });
+    return;
+  }
+  if (!pagination || isDuplicateQueryValue(rawStatus)) {
+    res.status(400).json({ success: false, message: "Invalid pagination or status" });
+    return;
+  }
+  if (rawStatus !== undefined && (typeof rawStatus !== "string" || !["pending", "approved", "rejected"].includes(rawStatus))) {
+    res.status(400).json({ success: false, message: "Invalid listing status" });
+    return;
+  }
+  try {
+    const result = await listSellerProducts(sellerId, typeof rawStatus === "string" ? rawStatus : undefined, pagination.page, pagination.limit);
+    res.status(200).json({
+      success: true,
+      data: result.data,
+      pagination: { ...pagination, totalItems: result.totalItems, totalPages: Math.ceil(result.totalItems / pagination.limit) },
+    });
+  } catch {
+    console.error("Seller listing retrieval failed");
+    res.status(500).json({ success: false, message: "Could not retrieve your listings" });
+  }
 }
 
 export async function getFeaturedProducts(
@@ -586,13 +621,6 @@ export async function updateProduct(
       return;
     }
 
-    const {
-      _id,
-      createdAt,
-      updatedAt,
-      ...updateData
-    } = body;
-
     const serverManagedFields = [
       "sellerId",
       "buyerId",
@@ -604,14 +632,15 @@ export async function updateProduct(
       "featured",
       "isFeatured",
     ];
-    if (serverManagedFields.some((field) => field in updateData)) {
+    if (serverManagedFields.some((field) => field in body) ||
+        ["_id", "createdAt", "updatedAt"].some((field) => field in body)) {
       res.status(400).json({
         success: false,
         message: "Listing ownership and moderation fields are server managed",
       });
       return;
     }
-    if (!hasOnlyListingFields(updateData)) {
+    if (!hasOnlyListingFields(body)) {
       res.status(400).json({
         success: false,
         message: "Listing update contains unsupported fields",
@@ -619,14 +648,11 @@ export async function updateProduct(
       return;
     }
 
-    if (Object.keys(updateData).length === 0) {
-      res.status(400).json({
-        message: "At least one field is required to update",
-      });
+    const validated = validateListingInput(body, true);
+    if ("error" in validated) {
+      res.status(400).json({ success: false, message: validated.error });
       return;
     }
-
-    updateData.updatedAt = new Date();
 
     const isAdmin =
       req.user?.role
@@ -641,6 +667,18 @@ export async function updateProduct(
       });
       return;
     }
+    const updateData = {
+      ...validated.data,
+      updatedAt: new Date(),
+      ...(!isAdmin
+        ? {
+            approvalStatus: "pending",
+            listingStatus: "pending",
+            status: "pending",
+            isApproved: false,
+          }
+        : {}),
+    };
 
     const result = await updateProductInDB(
       id,
@@ -682,9 +720,15 @@ export async function deleteProduct(
       return;
     }
 
-    const result = await deleteProductFromDB(id);
+    const isAdmin =
+      req.user?.role?.split(",").map((role) => role.trim()).includes("admin") ?? false;
+    const result = await deleteProductFromDB(id, isAdmin ? undefined : req.user?.sub);
 
     if (result.deletedCount === 0) {
+      if (result.hasOrders) {
+        res.status(409).json({ success: false, message: "Listings with order history cannot be deleted" });
+        return;
+      }
       res.status(404).json({
         message: "Product not found",
       });
