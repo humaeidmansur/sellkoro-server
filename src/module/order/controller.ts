@@ -31,8 +31,13 @@ function parseOrderId(value: unknown): ObjectId | undefined {
 }
 
 function normalizeOrder(order: Order) {
-  const { _id, listingId, quantityInventory: _quantityInventory, ...data } =
-    order;
+  const {
+    _id,
+    listingId,
+    quantityInventory: _quantityInventory,
+    paymentSessionPending: _paymentSessionPending,
+    ...data
+  } = order;
   return {
     ...data,
     id: _id.toHexString(),
@@ -299,11 +304,19 @@ export async function cancelOrder(
       });
       return;
     }
+    if (current.paymentStatus === "paid" || current.paymentSessionPending) {
+      res.status(409).json({
+        success: false,
+        message: "Order cannot be cancelled while payment is being processed",
+      });
+      return;
+    }
     const cancelled = await transitionOrderStatus(
       id,
       current.status,
       "cancelled",
-      { buyerId }
+      { buyerId },
+      true
     );
     if (!cancelled) {
       res.status(409).json({

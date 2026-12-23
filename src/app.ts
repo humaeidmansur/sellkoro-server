@@ -5,6 +5,9 @@ import { auth } from "./config/auth.js";
 import { databaseMiddleware } from "./middleware/databaseMiddleware.js";
 import categoryRoutes from "./module/category/route.js";
 import orderRoutes from "./module/order/route.js";
+import paymentRoutes, {
+  paymentWebhookRouter,
+} from "./module/payment/route.js";
 import productRoutes, {
   adminProductRouter,
 } from "./module/product/route.js";
@@ -23,10 +26,12 @@ app.use(
 app.use(databaseMiddleware);
 
 app.all("/api/auth/*splat", toNodeHandler(auth));
+app.use(paymentWebhookRouter);
 app.use(express.json());
 app.use(sellerApplicationRoutes);
 app.use(categoryRoutes);
 app.use(orderRoutes);
+app.use(paymentRoutes);
 app.use(adminProductRouter);
 
 app.get("/", (req, res) => {

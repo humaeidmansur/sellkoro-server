@@ -31,6 +31,7 @@ export interface Order {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   shippingAddress: ShippingAddress;
+  paymentSessionPending?: ObjectId;
   listingSnapshot: {
     title: string;
     image?: string;
@@ -267,13 +268,24 @@ export async function transitionOrderStatus(
   id: ObjectId,
   expectedStatus: OrderStatus,
   nextStatus: OrderStatus,
-  ownership?: { buyerId?: string; sellerId?: string }
+  ownership?: { buyerId?: string; sellerId?: string },
+  preventPaymentSession = false
 ): Promise<Order | null> {
   await ensureIndexes();
   const result = await getDB()
     .collection<Order>("orders")
     .findOneAndUpdate(
-      { _id: id, status: expectedStatus, ...ownership },
+      {
+        _id: id,
+        status: expectedStatus,
+        ...ownership,
+        ...(preventPaymentSession
+          ? {
+              paymentStatus: { $ne: "paid" },
+              paymentSessionPending: { $exists: false },
+            }
+          : {}),
+      },
       { $set: { status: nextStatus, updatedAt: new Date() } },
       { returnDocument: "after" }
     );
