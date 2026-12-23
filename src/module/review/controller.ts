@@ -41,6 +41,7 @@ function publicReview(review: Review) {
     productId: review.productId.toHexString(),
     rating: review.rating,
     text: review.text,
+    verifiedPurchase: true,
     createdAt: review.createdAt,
     updatedAt: review.updatedAt,
   };
@@ -54,6 +55,7 @@ function privateReview(review: Review) {
     buyerId: review.buyerId,
     rating: review.rating,
     text: review.text,
+    verifiedPurchase: true,
     status: review.status,
     moderatedBy: review.moderatedBy,
     moderatedAt: review.moderatedAt,
@@ -219,6 +221,7 @@ export async function getProductReviews(
       rating: {
         count: result.ratingCount,
         average: result.ratingAverage,
+        distribution: result.distribution,
       },
       pagination: {
         ...pagination,

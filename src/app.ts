@@ -16,6 +16,7 @@ import productRoutes, {
   adminProductRouter,
 } from "./module/product/route.js";
 import sellerApplicationRoutes from "./module/sellerApplication/route.js";
+import uploadRoutes from "./module/upload/route.js";
 
 const app = express();
 
@@ -51,6 +52,7 @@ app.use(categoryRoutes);
 app.use(orderRoutes);
 app.use(paymentRoutes);
 app.use(reviewRoutes);
+app.use(uploadRoutes);
 app.use(analyticsRoutes);
 app.use(aiRoutes);
 app.use(adminProductRouter);

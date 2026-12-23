@@ -34,6 +34,7 @@ export interface PublicProductReviews {
   data: Review[];
   ratingCount: number;
   ratingAverage: number;
+  distribution: { rating: number; count: number }[];
 }
 
 let indexSetup: Promise<void> | undefined;
@@ -143,7 +144,7 @@ export async function listPublicProductReviews(
 ): Promise<PublicProductReviews> {
   await ensureIndexes();
   const reviews = getDB().collection<Review>("reviews");
-  const [data, stats] = await Promise.all([
+  const [data, stats, ratingRows] = await Promise.all([
     reviews
       .find(
         { productId, status: "approved" },
@@ -165,11 +166,19 @@ export async function listPublicProductReviews(
         },
       ])
       .next(),
+    reviews.aggregate<{ _id: number; count: number }>([
+      { $match: { productId, status: "approved" } },
+      { $group: { _id: "$rating", count: { $sum: 1 } } },
+    ]).toArray(),
   ]);
   return {
     data,
     ratingCount: stats?.ratingCount ?? 0,
     ratingAverage: stats ? Math.round(stats.ratingAverage * 100) / 100 : 0,
+    distribution: [1, 2, 3, 4, 5].map((rating) => ({
+      rating,
+      count: ratingRows.find((row) => row._id === rating)?.count ?? 0,
+    })),
   };
 }
 

@@ -255,6 +255,65 @@ export async function listSellerProducts(
   return { data, totalItems };
 }
 
+function ownerValues(ownerId: string): (string | ObjectId)[] {
+  return /^[0-9a-fA-F]{24}$/.test(ownerId) ? [ownerId, new ObjectId(ownerId)] : [ownerId];
+}
+
+export async function appendOwnedProductImages(
+  id: string,
+  ownerId: string,
+  imageUrls: string[]
+): Promise<boolean> {
+  const collection = productCollection();
+  const filter = { _id: new ObjectId(id), sellerId: { $in: ownerValues(ownerId) } };
+  const current = await collection.findOne(filter, { projection: { image: 1, images: 1 } });
+  if (!current) return false;
+  const existing = Array.isArray(current.images)
+    ? current.images.filter((value): value is string => typeof value === "string")
+    : typeof current.image === "string" && current.image ? [current.image] : [];
+  const merged = [...new Set([...existing, ...imageUrls])].slice(0, 12);
+  const result = await collection.updateOne(filter, {
+    $set: {
+      image: merged[0],
+      images: merged,
+      approvalStatus: "pending",
+      listingStatus: "pending",
+      status: "pending",
+      isApproved: false,
+      updatedAt: new Date(),
+    },
+  });
+  return result.matchedCount === 1;
+}
+
+export async function removeOwnedProductImage(
+  id: string,
+  ownerId: string,
+  imageUrl: string
+): Promise<boolean> {
+  const collection = productCollection();
+  const filter = { _id: new ObjectId(id), sellerId: { $in: ownerValues(ownerId) } };
+  const current = await collection.findOne(filter, { projection: { image: 1, images: 1 } });
+  if (!current) return false;
+  const images = Array.isArray(current.images)
+    ? current.images.filter((value) => value !== imageUrl)
+    : [];
+  const image = current.image === imageUrl ? images[0] : current.image;
+  await collection.updateOne(filter, {
+    $set: {
+      images,
+      ...(image ? { image } : {}),
+      updatedAt: new Date(),
+      approvalStatus: "pending",
+      listingStatus: "pending",
+      status: "pending",
+      isApproved: false,
+    },
+    ...(!image ? { $unset: { image: "" } } : {}),
+  });
+  return true;
+}
+
 export async function listAdminProducts(
   status: ListingModerationStatus | undefined,
   page: number,
