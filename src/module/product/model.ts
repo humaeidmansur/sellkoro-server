@@ -1,5 +1,6 @@
 import { ObjectId, type Document, type Filter } from "mongodb";
 import { getDB } from "../../config/db.js";
+import { publicProductProjection } from "./public-fields.js";
 
 function productCollection() {
   return getDB().collection("products");
@@ -185,6 +186,7 @@ export async function searchPublicProducts(
     collection.countDocuments(filter),
     collection
       .find(filter)
+      .project(publicProductProjection)
       .sort(sort)
       .skip((query.page - 1) * query.limit)
       .limit(query.limit)
@@ -205,7 +207,7 @@ export async function getProductByIdFromDB(
   return productCollection().findOne({
     _id: new ObjectId(id),
     $and: baseFilter.$and,
-  });
+  }, { projection: publicProductProjection });
 }
 
 export function updateProductInDB(

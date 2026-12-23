@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  hasOnlyListingFields,
+  publicProductProjection,
+  toPublicProduct,
+} from "./public-fields.js";
+
+test("listing input accepts supported public listing fields", () => {
+  assert.equal(
+    hasOnlyListingFields({
+      title: "Test listing",
+      description: "Test description",
+      price: 12,
+      currency: "USD",
+      condition: "used",
+      category: "books",
+      categoryId: "category-id",
+      categorySlug: "books",
+      location: "Town",
+      quantity: 1,
+      image: "https://example.invalid/listing.jpg",
+      images: ["https://example.invalid/listing.jpg"],
+    }),
+    true,
+  );
+});
+
+test("listing input rejects seller-private and internal fields", () => {
+  for (const field of [
+    "sellerId",
+    "sellerEmail",
+    "sellerPhone",
+    "email",
+    "phone",
+    "nid",
+    "identityDocument",
+    "identityDocumentEncrypted",
+    "password",
+    "reviewedBy",
+    "reviewedAt",
+    "rejectionReason",
+    "approvalStatus",
+    "status",
+    "featured",
+    "_id",
+  ]) {
+    assert.equal(hasOnlyListingFields({ title: "Test listing", [field]: "sentinel" }), false);
+  }
+});
+
+test("public product projection omits unapproved document fields", () => {
+  const projected = toPublicProduct({
+    _id: "synthetic-id",
+    title: "Test listing",
+    description: "Public description",
+    sellerId: "private-sentinel",
+    sellerEmail: "private-sentinel",
+    sellerPhone: "private-sentinel",
+    identityDocumentEncrypted: "private-sentinel",
+    reviewedBy: "internal-sentinel",
+    rejectionReason: "internal-sentinel",
+    isActive: false,
+    featured: true,
+  });
+
+  assert.deepEqual(projected, {
+    _id: "synthetic-id",
+    title: "Test listing",
+    description: "Public description",
+  });
+  assert.deepEqual(Object.keys(publicProductProjection).sort(), [
+    "_id",
+    "category",
+    "categoryId",
+    "categorySlug",
+    "condition",
+    "createdAt",
+    "currency",
+    "description",
+    "image",
+    "images",
+    "location",
+    "price",
+    "quantity",
+    "title",
+  ]);
+});

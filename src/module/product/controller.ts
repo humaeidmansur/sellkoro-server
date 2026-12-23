@@ -12,6 +12,7 @@ import {
   type ListingModerationStatus,
   type PublicProductQuery,
 } from "./model.js";
+import { hasOnlyListingFields, toPublicProduct } from "./public-fields.js";
 
 // Validate MongoDB ObjectId
 function isValidProductId(id: string): boolean {
@@ -55,6 +56,7 @@ function safeAdminProduct(product: Record<string, unknown>) {
     "phone",
     "nid",
     "identityDocument",
+    "identityDocumentEncrypted",
     "password",
   ]);
   return Object.fromEntries(
@@ -290,11 +292,21 @@ export async function createProduct(
       "isActive",
       "featured",
       "isFeatured",
+      "_id",
+      "createdAt",
+      "updatedAt",
     ];
     if (serverManagedFields.some((field) => field in body)) {
       res.status(400).json({
         success: false,
         message: "Listing ownership and moderation fields are server managed",
+      });
+      return;
+    }
+    if (!hasOnlyListingFields(body)) {
+      res.status(400).json({
+        success: false,
+        message: "Listing contains unsupported fields",
       });
       return;
     }
@@ -314,10 +326,9 @@ export async function createProduct(
       message: "Product created successfully",
       insertedId: result.insertedId,
     });
-  } catch (error: unknown) {
+  } catch {
     res.status(500).json({
       message: "Failed to create product",
-      error: error instanceof Error ? error.message : String(error),
     });
   }
 }
@@ -493,7 +504,9 @@ async function listPublicProducts(
     const result = await searchPublicProducts(query);
     res.status(200).json({
       success: true,
-      data: result.data,
+      data: result.data.map((product) =>
+        toPublicProduct(product as Record<string, unknown>)
+      ),
       pagination: {
         page,
         limit,
@@ -535,11 +548,12 @@ export async function getProductById(
       return;
     }
 
-    res.status(200).json(product);
-  } catch (error: unknown) {
+    res.status(200).json(
+      toPublicProduct(product as Record<string, unknown>)
+    );
+  } catch {
     res.status(500).json({
       message: "Failed to fetch product",
-      error: error instanceof Error ? error.message : String(error),
     });
   }
 }
@@ -597,6 +611,13 @@ export async function updateProduct(
       });
       return;
     }
+    if (!hasOnlyListingFields(updateData)) {
+      res.status(400).json({
+        success: false,
+        message: "Listing update contains unsupported fields",
+      });
+      return;
+    }
 
     if (Object.keys(updateData).length === 0) {
       res.status(400).json({
@@ -639,10 +660,9 @@ export async function updateProduct(
       message: "Product updated successfully",
       modifiedCount: result.modifiedCount,
     });
-  } catch (error: unknown) {
+  } catch {
     res.status(500).json({
       message: "Failed to update product",
-      error: error instanceof Error ? error.message : String(error),
     });
   }
 }
@@ -675,10 +695,9 @@ export async function deleteProduct(
       success: true,
       message: "Product deleted successfully",
     });
-  } catch (error: unknown) {
+  } catch {
     res.status(500).json({
       message: "Failed to delete product",
-      error: error instanceof Error ? error.message : String(error),
     });
   }
 }

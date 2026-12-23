@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tsx watch index.ts",
     "build": "tsc",
+    "test:security": "tsx --test src/module/product/security.test.ts",
     "start": "node dist/index.js"
   },
   "keywords": [],
