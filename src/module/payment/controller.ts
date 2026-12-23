@@ -428,16 +428,6 @@ export async function processStripeEvent(
       }
       return;
     }
-    case "payment_intent.payment_failed": {
-      const paymentIntent = event.data.object as Stripe.PaymentIntent;
-      const paymentId = stripeMetadataId(paymentIntent.metadata);
-      if (!paymentId) return;
-      const payment = await findPaymentById(paymentId, paymentIntent.metadata.buyerId ?? "");
-      if (payment && !(await failPayment(payment, "failed"))) {
-        throw new Error("Could not reconcile failed PaymentIntent");
-      }
-      return;
-    }
     default:
       return;
   }
