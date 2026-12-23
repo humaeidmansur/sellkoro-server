@@ -16,7 +16,11 @@ export function verifySeller(
     ?.split(",")
     .map((role) => role.trim());
 
-  if (!roles?.includes("seller") && !roles?.includes("admin")) {
+  const isAdmin = roles?.includes("admin") ?? false;
+  const isApprovedSeller =
+    roles?.includes("seller") && req.user.sellerStatus === "approved";
+
+  if (!isAdmin && !isApprovedSeller) {
     res.status(403).json({
       message: "Seller access is required",
     });

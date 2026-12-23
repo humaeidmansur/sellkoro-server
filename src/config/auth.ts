@@ -55,6 +55,16 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  user: {
+    additionalFields: {
+      sellerStatus: {
+        type: ["not_applied", "pending", "approved", "rejected"],
+        required: false,
+        defaultValue: "not_applied",
+        input: false,
+      },
+    },
+  },
   ...(googleClientId && googleClientSecret
     ? {
         socialProviders: {
@@ -80,6 +90,10 @@ export const auth = betterAuth({
         definePayload: ({ user }) => ({
           id: user.id,
           role: typeof user.role === "string" ? user.role : "user",
+          sellerStatus:
+            typeof user.sellerStatus === "string"
+              ? user.sellerStatus
+              : "not_applied",
         }),
       },
     }),
