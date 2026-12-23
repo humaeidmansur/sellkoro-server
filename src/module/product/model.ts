@@ -1,8 +1,27 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type Document, type Filter } from "mongodb";
 import { getDB } from "../../config/db.js";
 
 function productCollection() {
   return getDB().collection("products");
+}
+
+export interface PublicProductQuery {
+  search?: string;
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  condition?: string;
+  location?: string;
+  sortBy: "price" | "createdAt" | "title" | "condition" | "location";
+  order: "asc" | "desc";
+  page: number;
+  limit: number;
+  featured?: boolean;
+}
+
+export interface PublicProductPage {
+  data: Document[];
+  totalItems: number;
 }
 
 export interface ProductData {
@@ -13,6 +32,34 @@ export interface ProductUpdateData {
   [key: string]: unknown;
 }
 
+export type ListingModerationStatus = "pending" | "approved" | "rejected";
+
+export interface AdminProductPage {
+  data: Document[];
+  totalItems: number;
+}
+
+function moderationStatusFilter(status: ListingModerationStatus): Filter<Document> {
+  const fields = ["approvalStatus", "listingStatus", "status"];
+  return {
+    $and: [
+      {
+        $or: fields.map((field) => ({ [field]: status })),
+      },
+      ...(status === "pending"
+        ? [
+            {
+              $nor: fields.flatMap((field) => [
+                { [field]: "approved" },
+                { [field]: "rejected" },
+              ]),
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
 export function createProductInDB(productData: ProductData) {
   return productCollection().insertOne(productData);
 }
@@ -21,14 +68,244 @@ export function getAllProductsFromDB() {
   return productCollection().find().sort({ createdAt: -1 }).toArray();
 }
 
-export function getProductByIdFromDB(id: string) {
-  return productCollection().findOne({ _id: new ObjectId(id) });
+let publicIndexSetup: Promise<void> | undefined;
+
+async function ensurePublicIndexes(): Promise<void> {
+  if (!publicIndexSetup) {
+    publicIndexSetup = Promise.all([
+      productCollection().createIndex(
+        { approvalStatus: 1, createdAt: -1 },
+        { name: "products_approval_createdAt" }
+      ),
+      productCollection().createIndex(
+        { status: 1, createdAt: -1 },
+        { name: "products_status_createdAt" }
+      ),
+      productCollection().createIndex(
+        { approvalStatus: 1, featured: 1, createdAt: -1 },
+        { name: "products_approval_featured_createdAt" }
+      ),
+      productCollection().createIndex(
+        { status: 1, isFeatured: 1, createdAt: -1 },
+        { name: "products_status_isFeatured_createdAt" }
+      ),
+      productCollection().createIndex(
+        { approvalStatus: 1, category: 1, price: 1 },
+        { name: "products_approval_category_price" }
+      ),
+    ])
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        publicIndexSetup = undefined;
+        throw error;
+      });
+  }
+
+  await publicIndexSetup;
 }
 
-export function updateProductInDB(id: string, updateData: ProductUpdateData) {
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function approvedProductFilter(): Filter<Document> {
+  return {
+    $and: [
+      {
+        $or: [
+          { approvalStatus: "approved" },
+          { listingStatus: "approved" },
+          { status: "approved" },
+        ],
+      },
+      { orderReservationId: { $exists: false } },
+      {
+        $or: [
+          { quantity: { $exists: false } },
+          { quantity: { $gt: 0 } },
+        ],
+      },
+    ],
+  };
+}
+
+export async function searchPublicProducts(
+  query: PublicProductQuery
+): Promise<PublicProductPage> {
+  await ensurePublicIndexes();
+  const filters: Filter<Document>[] = [approvedProductFilter()];
+
+  if (query.featured) {
+    filters.push({
+      $or: [{ featured: true }, { isFeatured: true }],
+    });
+  }
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), "i");
+    filters.push({
+      $or: [{ title: pattern }, { description: pattern }],
+    });
+  }
+  if (query.category) {
+    const alternatives: Filter<Document>[] = [
+      { category: { $regex: `^${escapeRegex(query.category)}$`, $options: "i" } },
+      { categorySlug: { $regex: `^${escapeRegex(query.category)}$`, $options: "i" } },
+      { categoryId: query.category },
+    ];
+    if (/^[0-9a-fA-F]{24}$/.test(query.category)) {
+      alternatives.push({ categoryId: new ObjectId(query.category) });
+    }
+    filters.push({ $or: alternatives });
+  }
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    const price: { $gte?: number; $lte?: number } = {};
+    if (query.minPrice !== undefined) price.$gte = query.minPrice;
+    if (query.maxPrice !== undefined) price.$lte = query.maxPrice;
+    filters.push({ price });
+  }
+  if (query.condition) {
+    filters.push({
+      condition: {
+        $regex: `^${escapeRegex(query.condition)}$`,
+        $options: "i",
+      },
+    });
+  }
+  if (query.location) {
+    filters.push({
+      location: { $regex: escapeRegex(query.location), $options: "i" },
+    });
+  }
+
+  const filter: Filter<Document> = { $and: filters };
+  const sortDirection = query.order === "asc" ? 1 : -1;
+  const sort = { [query.sortBy]: sortDirection, _id: 1 } as const;
+  const collection = productCollection();
+  const [totalItems, data] = await Promise.all([
+    collection.countDocuments(filter),
+    collection
+      .find(filter)
+      .sort(sort)
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .toArray(),
+  ]);
+  return { data, totalItems };
+}
+
+export async function getProductByIdFromDB(
+  id: string,
+  publicOnly = false
+) {
+  if (!publicOnly) {
+    return productCollection().findOne({ _id: new ObjectId(id) });
+  }
+  await ensurePublicIndexes();
+  const baseFilter = approvedProductFilter();
+  return productCollection().findOne({
+    _id: new ObjectId(id),
+    $and: baseFilter.$and,
+  });
+}
+
+export function updateProductInDB(
+  id: string,
+  updateData: ProductUpdateData,
+  ownerId?: string
+) {
+  const ownerFilter = ownerId
+    ? {
+        sellerId: {
+          $in: /^[0-9a-fA-F]{24}$/.test(ownerId)
+            ? [ownerId, new ObjectId(ownerId)]
+            : [ownerId],
+        },
+      }
+    : {};
   return productCollection().updateOne(
-    { _id: new ObjectId(id) },
+    { _id: new ObjectId(id), ...ownerFilter },
     { $set: updateData }
+  );
+}
+
+export async function listAdminProducts(
+  status: ListingModerationStatus | undefined,
+  page: number,
+  limit: number
+): Promise<AdminProductPage> {
+  const filter: Filter<Document> = status
+    ? moderationStatusFilter(status)
+    : {};
+  const collection = productCollection();
+  const [totalItems, data] = await Promise.all([
+    collection.countDocuments(filter),
+    collection
+      .find(filter, {
+        projection: {
+          sellerEmail: 0,
+          sellerPhone: 0,
+          email: 0,
+          phone: 0,
+          nid: 0,
+          identityDocument: 0,
+          password: 0,
+        },
+      })
+      .sort({ createdAt: -1, _id: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+  ]);
+  return { data, totalItems };
+}
+
+export async function findAdminProductById(id: string): Promise<Document | null> {
+  return productCollection().findOne(
+    { _id: new ObjectId(id) },
+    {
+      projection: {
+        sellerEmail: 0,
+        sellerPhone: 0,
+        email: 0,
+        phone: 0,
+        nid: 0,
+        identityDocument: 0,
+        password: 0,
+      },
+    }
+  );
+}
+
+export async function reviewPendingProduct(
+  id: string,
+  status: Exclude<ListingModerationStatus, "pending">,
+  reviewerId: string,
+  rejectionReason?: string
+): Promise<Document | null> {
+  const now = new Date();
+  const setFields: ProductUpdateData = {
+    approvalStatus: status,
+    listingStatus: status,
+    status,
+    isApproved: status === "approved",
+    reviewedBy: reviewerId,
+    reviewedAt: now,
+    updatedAt: now,
+  };
+  if (status === "rejected") {
+    setFields.rejectionReason = rejectionReason;
+  }
+
+  return productCollection().findOneAndUpdate(
+    {
+      _id: new ObjectId(id),
+      ...moderationStatusFilter("pending"),
+    },
+    {
+      $set: setFields,
+      ...(status === "approved" ? { $unset: { rejectionReason: "" } } : {}),
+    },
+    { returnDocument: "after" }
   );
 }
 

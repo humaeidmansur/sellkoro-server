@@ -3,7 +3,11 @@ import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./config/auth.js";
 import { databaseMiddleware } from "./middleware/databaseMiddleware.js";
-import productRoutes from "./module/product/route.js";
+import categoryRoutes from "./module/category/route.js";
+import orderRoutes from "./module/order/route.js";
+import productRoutes, {
+  adminProductRouter,
+} from "./module/product/route.js";
 import sellerApplicationRoutes from "./module/sellerApplication/route.js";
 
 const app = express();
@@ -21,6 +25,9 @@ app.use(databaseMiddleware);
 app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json());
 app.use(sellerApplicationRoutes);
+app.use(categoryRoutes);
+app.use(orderRoutes);
+app.use(adminProductRouter);
 
 app.get("/", (req, res) => {
   res.send("Hello World from PH.. Modular Server");
