@@ -111,8 +111,8 @@ advanced: {
   useSecureCookies,
   defaultCookieAttributes: {
     httpOnly: true,
-    secure: useSecureCookies,
-    sameSite: "lax",
+    secure: true,
+    sameSite: "none",
   },
 },
 });
