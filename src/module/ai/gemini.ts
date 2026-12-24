@@ -21,6 +21,14 @@ export function getGeminiClient(): GoogleGenAI {
   return client;
 }
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
 export function getGeminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function isGeminiModelNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  return /404|NOT_FOUND|is no longer available/i.test(message);
 }

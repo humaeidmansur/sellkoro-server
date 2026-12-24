@@ -1,20 +1,26 @@
 import { MongoClient } from "mongodb";
-const DATABASE_NAME = "sellkoro";
+const DATABASE_NAME = process.env.DB_NAME || "sellkoro";
 let client;
 let database;
 let connectionPromise;
-export async function connectDB() {
-    if (database)
-        return database;
+function getMongoClient() {
     if (!process.env.MONGODB_URI) {
         throw new Error("MONGODB_URI is not configured");
     }
-    if (!connectionPromise) {
+    if (!client) {
         client = new MongoClient(process.env.MONGODB_URI);
-        connectionPromise = client
+    }
+    return client;
+}
+export async function connectDB() {
+    if (database)
+        return database;
+    if (!connectionPromise) {
+        const mongoClient = getMongoClient();
+        connectionPromise = mongoClient
             .connect()
             .then(() => {
-            database = client.db(DATABASE_NAME);
+            database = mongoClient.db(DATABASE_NAME);
             console.log("Successfully connected to MongoDB");
             return database;
         })
@@ -27,8 +33,14 @@ export async function connectDB() {
     return connectionPromise;
 }
 export function getDB() {
-    if (!database) {
-        throw new Error("Database is not connected");
+    return database ?? getMongoClient().db(DATABASE_NAME);
+}
+export async function closeDB() {
+    const currentClient = client;
+    client = undefined;
+    database = undefined;
+    connectionPromise = undefined;
+    if (currentClient) {
+        await currentClient.close();
     }
-    return database;
 }

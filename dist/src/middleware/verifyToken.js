@@ -3,11 +3,11 @@ let JWKS;
 function getJWKS() {
     if (JWKS)
         return JWKS;
-    if (!process.env.CLIENT_URL) {
-        throw new Error("CLIENT_URL is not configured");
+    if (!process.env.BETTER_AUTH_URL) {
+        throw new Error("BETTER_AUTH_URL is not configured");
     }
-    const clientURL = process.env.CLIENT_URL.replace(/\/+$/, "");
-    JWKS = createRemoteJWKSet(new URL(`${clientURL}/api/auth/jwks`));
+    const baseURL = new URL(process.env.BETTER_AUTH_URL);
+    JWKS = createRemoteJWKSet(new URL("/api/auth/jwks", baseURL));
     return JWKS;
 }
 export async function verifyToken(req, res, next) {
@@ -18,20 +18,25 @@ export async function verifyToken(req, res, next) {
         });
         return;
     }
-    const [scheme, token] = authHeader.split(" ");
-    if (scheme !== "Bearer" || !token) {
+    const [scheme, token, extra] = authHeader.trim().split(/\s+/);
+    if (scheme !== "Bearer" || !token || extra) {
         res.status(401).json({
             message: "Use: Bearer <token>",
         });
         return;
     }
     try {
-        const { payload } = await jwtVerify(token, getJWKS());
+        const baseURL = new URL(process.env.BETTER_AUTH_URL);
+        const { payload } = await jwtVerify(token, getJWKS(), {
+            issuer: baseURL.origin,
+            audience: baseURL.origin,
+            algorithms: ["EdDSA"],
+        });
         req.user = payload;
         next();
     }
     catch (error) {
-        console.error("JWT verification failed:", error instanceof Error ? error.message : error);
+        console.error("JWT verification failed:", error instanceof Error ? error.message : "Unknown verification error");
         res.status(401).json({
             message: "Invalid or expired token",
         });

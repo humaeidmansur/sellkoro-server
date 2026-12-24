@@ -5,9 +5,9 @@ export async function databaseMiddleware(req, res, next) {
         next();
     }
     catch (error) {
-        console.error("MongoDB connection error:", error);
+        console.error("MongoDB connection error:", error instanceof Error ? error.message : "Unknown database error");
         res.status(500).json({
-            message: "Database connection failed",
+            message: "Service temporarily unavailable",
         });
     }
 }
