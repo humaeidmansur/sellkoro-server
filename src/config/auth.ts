@@ -104,12 +104,17 @@ export const auth = betterAuth({
       },
     }),
   ],
-  advanced: {
-    useSecureCookies,
-    defaultCookieAttributes: {
-      httpOnly: true,
-      secure: useSecureCookies,
-      sameSite: "lax",
-    },
+advanced: {
+  ipAddress: {
+    ipAddressHeaders: ["cf-connecting-ip"],
   },
+  useSecureCookies,
+  defaultCookieAttributes: {
+    httpOnly: true,
+    secure: useSecureCookies,
+    sameSite: "lax",
+  },
+},
 });
+
+
