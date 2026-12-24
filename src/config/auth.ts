@@ -63,6 +63,12 @@ export const auth = betterAuth({
         defaultValue: "not_applied",
         input: false,
       },
+      officialIdHash: {
+        type: "string",
+        required: false,
+        input: false,
+        returned: false,
+      },
     },
   },
   ...(googleClientId && googleClientSecret

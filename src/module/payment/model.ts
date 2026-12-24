@@ -101,7 +101,7 @@ export async function reserveOrderForPayment(
       {
         _id: orderId,
         buyerId,
-        paymentStatus: "unpaid",
+        paymentStatus: { $in: ["unpaid", "failed"] },
         status: { $in: ["pending", "confirmed"] },
         paymentSessionPending: { $exists: false },
       },
@@ -216,7 +216,7 @@ export async function completePayment(
       _id: payment.orderId,
       buyerId: payment.buyerId,
       status: { $in: ["pending", "confirmed"] },
-      paymentStatus: "unpaid",
+      paymentStatus: { $in: ["unpaid", "failed"] },
       paymentSessionPending: payment._id,
     },
     {
@@ -279,7 +279,7 @@ export async function failPayment(
     {
       _id: payment.orderId,
       buyerId: payment.buyerId,
-      paymentStatus: "unpaid",
+      paymentStatus: { $in: ["unpaid", "failed"] },
       paymentSessionPending: payment._id,
     },
     {

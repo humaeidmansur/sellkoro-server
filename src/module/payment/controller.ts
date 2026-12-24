@@ -108,7 +108,7 @@ export async function createCheckoutSession(
       return;
     }
     if (
-      order.paymentStatus !== "unpaid" ||
+      (order.paymentStatus !== "unpaid" && order.paymentStatus !== "failed") ||
       (order.status !== "pending" && order.status !== "confirmed")
     ) {
       res.status(409).json({

@@ -406,6 +406,13 @@ export async function updateSellerOrderStatus(
       });
       return;
     }
+    if (current.paymentStatus !== "paid") {
+      res.status(409).json({
+        success: false,
+        message: "Payment must be confirmed before order fulfillment",
+      });
+      return;
+    }
     const updated = await transitionOrderStatus(
       id,
       current.status,

@@ -6,7 +6,17 @@ import { DEFAULT_GEMINI_MODEL, getGeminiClient, getGeminiModel, isGeminiModelNot
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_REQUESTS_PER_WINDOW = 10;
 const RATE_WINDOW_MS = 60_000;
-const MAX_RECOMMENDATIONS = 5;
+const MAX_RECOMMENDATIONS = 10;
+const CATEGORY_TERMS: Array<{ category: string; terms: string[] }> = [
+  { category: "electronics", terms: ["electronics", "electronic", "phone", "iphone", "smartphone", "laptop", "tablet", "headphone", "headphones", "camera", "audio", "tech", "gadget"] },
+  { category: "furniture", terms: ["furniture", "desk", "chair", "table", "sofa", "couch", "shelf", "cabinet"] },
+  { category: "fashion-clothing", terms: ["clothing", "clothes", "jacket", "coat", "shirt", "dress", "fashion", "apparel", "sweater"] },
+  { category: "books-education", terms: ["book", "books", "study", "education", "textbook", "learning", "reading"] },
+  { category: "home-kitchen", terms: ["kitchen", "coffee", "blender", "cookware", "home", "household", "appliance"] },
+  { category: "sports-outdoors", terms: ["sports", "sport", "outdoors", "outdoor", "bike", "bicycle", "football", "soccer", "fitness", "cycling"] },
+  { category: "toys-games", terms: ["toy", "toys", "game", "games", "puzzle"] },
+  { category: "accessories", terms: ["accessories", "accessory", "handbag", "bag", "watch", "wallet", "belt"] },
+];
 const STOP_WORDS = new Set([
   "the",
   "and",
@@ -130,41 +140,74 @@ function productContext(product: Record<string, unknown>) {
   };
 }
 
+function detectedCategories(message: string): Set<string> {
+  const lower = message.toLowerCase();
+  const categories = new Set<string>();
+  for (const entry of CATEGORY_TERMS) {
+    if (entry.terms.some((term) => new RegExp(`\\b${escapeRegex(term)}s?\\b`, "i").test(lower))) {
+      categories.add(entry.category);
+    }
+  }
+  return categories;
+}
+
+function detectedBudget(message: string): { min?: number; max?: number } {
+  const lower = message.toLowerCase();
+  const budget: { min?: number; max?: number } = {};
+  const maxMatch = lower.match(/(?:under|below|less than|up to|max(?:imum)?|cheaper than)\s*\$?\s*(\d+(?:\.\d{1,2})?)/);
+  if (maxMatch) budget.max = Number(maxMatch[1]);
+  const minMatch = lower.match(/(?:over|above|more than|at least|min(?:imum)?)\s*\$?\s*(\d+(?:\.\d{1,2})?)/);
+  if (minMatch) budget.min = Number(minMatch[1]);
+  if (!budget.max && !budget.min && /\bbudget|cheap|affordable|inexpensive\b/.test(lower)) {
+    budget.max = 100;
+  }
+  return budget;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function productMatches(product: Record<string, unknown>, categories: Set<string>, budget: { min?: number; max?: number }): boolean {
+  const categoryValue = [product.categorySlug, product.category]
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.toLowerCase());
+  if (categories.size > 0 && !categoryValue.some((value) => categories.has(value))) {
+    return false;
+  }
+  const price = typeof product.price === "number" ? product.price : null;
+  if (budget.max !== undefined && price !== null && price > budget.max) return false;
+  if (budget.min !== undefined && price !== null && price < budget.min) return false;
+  return true;
+}
+
+function relevanceScore(product: Record<string, unknown>, terms: string[]): number {
+  if (terms.length === 0) return 0;
+  const haystack = [product.title, product.description, product.category, product.condition, product.location]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+  return terms.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
+}
+
 export async function findRecommendationProducts(
   message: string
 ): Promise<ReturnType<typeof productContext>[]> {
-  const candidates = new Map<string, Record<string, unknown>>();
-  const terms = searchTerms(message);
-  for (const term of terms) {
-    const result = await searchPublicProducts({
-      search: term,
-      sortBy: "createdAt",
-      order: "desc",
-      page: 1,
-      limit: 10,
-    });
-    for (const product of result.data) {
-      if (product.isActive === false || product.active === false) continue;
-      const id = product._id.toString();
-      candidates.set(id, product);
-      if (candidates.size >= MAX_RECOMMENDATIONS) break;
-    }
-    if (candidates.size >= MAX_RECOMMENDATIONS) break;
-  }
-  if (candidates.size === 0) {
-    const result = await searchPublicProducts({
-      sortBy: "createdAt",
-      order: "desc",
-      page: 1,
-      limit: MAX_RECOMMENDATIONS,
-    });
-    for (const product of result.data) {
-      if (product.isActive !== false && product.active !== false) {
-        candidates.set(product._id.toString(), product);
-      }
-    }
-  }
-  return [...candidates.values()].slice(0, MAX_RECOMMENDATIONS).map(productContext);
+  const result = await searchPublicProducts({
+    sortBy: "createdAt",
+    order: "desc",
+    page: 1,
+    limit: 100,
+  });
+  const available = result.data.filter((product) => product.isActive !== false && product.active !== false);
+  const categories = detectedCategories(message);
+  const budget = detectedBudget(message);
+  const terms = searchTerms(message).map((term) => term.toLowerCase());
+  const matches = available.filter((product) => productMatches(product, categories, budget));
+  const ranked = (matches.length > 0 ? matches : categories.size === 0 && budget.max === undefined && budget.min === undefined ? available : [])
+    .map((product) => ({ product, score: relevanceScore(product, terms) }))
+    .sort((a, b) => b.score - a.score);
+  return ranked.slice(0, MAX_RECOMMENDATIONS).map(({ product }) => productContext(product));
 }
 
 type ConversationMessage = { role: "user" | "assistant"; text: string };
