@@ -44,6 +44,24 @@ app.get("/health", async (_req, res) => {
     });
   }
 });
+
+// Login Test
+
+app.use("/api/auth", (req, _res, next) => {
+  console.log("[Auth IP diagnostic]", {
+    forwardedFor: req.headers["x-forwarded-for"],
+    realIp: req.headers["x-real-ip"],
+    cfConnectingIp: req.headers["cf-connecting-ip"],
+    remoteAddress: req.socket.remoteAddress,
+  });
+
+  next();
+});
+
+
+
+
+
 app.use(databaseMiddleware);
 
 app.post("/api/auth/verify-official-id", verifyToken, verifyOfficialId);
