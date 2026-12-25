@@ -1,4 +1,4 @@
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId } from "mongodb";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { hashOfficialId, verifyOfficialIdHash } from "../module/auth/official-id.js";
 
@@ -14,6 +14,16 @@ export interface AdminProvisioningResult {
   roleUpdated: boolean;
   officialIdUpdated: boolean;
   passwordUpdated: boolean;
+}
+
+export interface AdministratorCollectionOperations {
+  findOne(query: unknown, options?: unknown): Promise<Record<string, unknown> | null>;
+  insertOne(doc: unknown): Promise<unknown>;
+  updateOne(filter: unknown, update: unknown): Promise<unknown>;
+}
+
+export interface AdministratorDatabase {
+  collection(name: "user" | "account"): AdministratorCollectionOperations;
 }
 
 export const ADMIN_ROLE = "admin" as const;
@@ -65,7 +75,7 @@ function escapeRegex(value: string): string {
  * account or writes a plaintext password or Official ID.
  */
 export async function reconcileAdministrator(
-  db: Db,
+  db: AdministratorDatabase,
   input: Required<AdminProvisioningInput>
 ): Promise<AdminProvisioningResult> {
   const users = db.collection("user");
