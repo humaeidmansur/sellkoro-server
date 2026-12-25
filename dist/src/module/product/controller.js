@@ -430,6 +430,7 @@ async function listPublicProducts(req, res, featured = false, searchOverride) {
             page,
             limit,
             featured,
+            ...(featured ? { backfillFeatured: true } : {}),
         };
         const result = await searchPublicProducts(query);
         res.status(200).json({

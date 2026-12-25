@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx watch index.ts",
     "build": "tsc",
-    "test:security": "tsx --test src/module/product/security.test.ts",
+    "test:security": "tsx --test src/module/product/security.test.ts src/config/auth-policy.test.ts",
     "start": "node dist/index.js",
     "seed:demo": "tsx src/scripts/seed-demo.ts"
   },

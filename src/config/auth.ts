@@ -4,6 +4,11 @@ import { admin } from "better-auth/plugins/admin";
 import { jwt } from "better-auth/plugins/jwt";
 import { getDB } from "./db.js";
 import { accessControl, authRoles } from "./authPermissions.js";
+import {
+  AUTH_RATE_LIMIT,
+  TRUSTED_IP_HEADERS,
+  getAuthCookieAttributes,
+} from "./auth-policy.js";
 
 function requiredEnv(name: string): string {
   const value = process.env[name]?.trim();
@@ -51,7 +56,8 @@ export const auth = betterAuth({
   baseURL: betterAuthURL,
   secret,
   database: mongodbAdapter(getDB()),
-  trustedOrigins: [clientOrigin],
+  trustedOrigins: Array.from(new Set([clientOrigin, betterAuthURL])),
+  rateLimit: AUTH_RATE_LIMIT,
   emailAndPassword: {
     enabled: true,
   },
@@ -106,14 +112,10 @@ export const auth = betterAuth({
   ],
 advanced: {
   ipAddress: {
-    ipAddressHeaders: ["cf-connecting-ip"],
+    ipAddressHeaders: [...TRUSTED_IP_HEADERS],
   },
   useSecureCookies,
-  defaultCookieAttributes: {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none",
-  },
+  defaultCookieAttributes: getAuthCookieAttributes(useSecureCookies),
 },
 });
 

@@ -18,6 +18,8 @@ export interface PublicProductQuery {
   page: number;
   limit: number;
   featured?: boolean;
+  /** Used by the public featured endpoint to fill a shortfall with other approved, in-stock listings. */
+  backfillFeatured?: boolean;
 }
 
 export interface PublicProductPage {
@@ -130,6 +132,24 @@ function approvedProductFilter(): Filter<Document> {
   };
 }
 
+const FEATURED_FILTER: Filter<Document> = {
+  $or: [{ featured: true }, { isFeatured: true }],
+};
+
+export function shouldBackfillFeatured(query: PublicProductQuery): boolean {
+  return (
+    query.featured === true &&
+    query.backfillFeatured === true &&
+    query.page === 1 &&
+    !query.search &&
+    !query.category &&
+    !query.condition &&
+    !query.location &&
+    query.minPrice === undefined &&
+    query.maxPrice === undefined
+  );
+}
+
 export async function searchPublicProducts(
   query: PublicProductQuery
 ): Promise<PublicProductPage> {
@@ -137,9 +157,7 @@ export async function searchPublicProducts(
   const filters: Filter<Document>[] = [approvedProductFilter()];
 
   if (query.featured) {
-    filters.push({
-      $or: [{ featured: true }, { isFeatured: true }],
-    });
+    filters.push(FEATURED_FILTER);
   }
   if (query.search) {
     const pattern = new RegExp(escapeRegex(query.search), "i");
@@ -182,6 +200,34 @@ export async function searchPublicProducts(
   const sortDirection = query.order === "asc" ? 1 : -1;
   const sort = { [query.sortBy]: sortDirection, _id: 1 } as const;
   const collection = productCollection();
+
+  if (shouldBackfillFeatured(query)) {
+    const featured = await collection
+      .find(filter)
+      .project(publicProductProjection)
+      .sort(sort)
+      .limit(query.limit)
+      .toArray();
+
+    const shortfall = query.limit - featured.length;
+    if (shortfall <= 0) {
+      return { data: featured, totalItems: featured.length };
+    }
+
+    const selectedIds = featured.map((product) => product._id);
+    const backfill = await collection
+      .find({
+        $and: [approvedProductFilter(), { _id: { $nin: selectedIds } }],
+      })
+      .project(publicProductProjection)
+      .sort(sort)
+      .limit(shortfall)
+      .toArray();
+
+    const data = [...featured, ...backfill];
+    return { data, totalItems: data.length };
+  }
+
   const [totalItems, data] = await Promise.all([
     collection.countDocuments(filter),
     collection

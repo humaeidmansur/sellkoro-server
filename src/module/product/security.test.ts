@@ -6,6 +6,7 @@ import {
   toPublicProduct,
   validateListingInput,
 } from "./public-fields.js";
+import { shouldBackfillFeatured } from "./model.js";
 
 test("listing input accepts supported public listing fields", () => {
   assert.equal(
@@ -101,4 +102,22 @@ test("public product projection omits unapproved document fields", () => {
     "quantity",
     "title",
   ]);
+});
+
+test("featured shortfall backfill is limited to an unfiltered first page", () => {
+  const base = {
+    sortBy: "createdAt",
+    order: "desc",
+    page: 1,
+    limit: 8,
+    featured: true,
+    backfillFeatured: true,
+  } as const;
+  assert.equal(shouldBackfillFeatured(base), true);
+  assert.equal(shouldBackfillFeatured({ ...base, featured: false }), false);
+  assert.equal(shouldBackfillFeatured({ ...base, backfillFeatured: false }), false);
+  assert.equal(shouldBackfillFeatured({ ...base, page: 2 }), false);
+  assert.equal(shouldBackfillFeatured({ ...base, search: "bike" }), false);
+  assert.equal(shouldBackfillFeatured({ ...base, category: "Electronics" }), false);
+  assert.equal(shouldBackfillFeatured({ ...base, minPrice: 10 }), false);
 });
