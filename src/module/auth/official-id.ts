@@ -40,6 +40,10 @@ function consumeAttempt(userId: string): boolean {
   return true;
 }
 
+export function verifyOfficialIdHash(candidate: string, stored: string): boolean {
+  return verifyHash(normalizeOfficialId(candidate), stored);
+}
+
 function verifyHash(candidate: string, stored: string): boolean {
   const [scheme, salt, expectedHex] = stored.split("$");
   if (scheme !== "scrypt" || !salt || !expectedHex) return false;

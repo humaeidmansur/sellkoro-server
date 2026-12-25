@@ -4,6 +4,11 @@ import { fileTypeFromBuffer } from "file-type";
 
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
+export async function isValidImageBuffer(buffer: Buffer, mimetype: string): Promise<boolean> {
+  const detected = await fileTypeFromBuffer(buffer);
+  return Boolean(detected && allowedTypes.has(detected.mime) && detected.mime === mimetype);
+}
+
 export function imageUpload(maxBytes: number, field: string, multiple = false) {
   const parser = multiple
     ? multer({ storage: multer.memoryStorage(), limits: { fileSize: maxBytes, files: 12, fields: 0 } }).array(field, 12)
@@ -20,10 +25,7 @@ export function imageUpload(maxBytes: number, field: string, multiple = false) {
         res.status(400).json({ success: false, message: "Choose an image to upload" });
         return;
       }
-      void Promise.all(files.map(async (file) => {
-        const detected = await fileTypeFromBuffer(file.buffer);
-        return Boolean(detected && allowedTypes.has(detected.mime) && detected.mime === file.mimetype);
-      })).then((valid) => {
+      void Promise.all(files.map((file) => isValidImageBuffer(file.buffer, file.mimetype))).then((valid) => {
         if (valid.some((item) => !item)) {
           res.status(400).json({ success: false, message: "Only valid JPEG, PNG, or WebP images are supported" });
           return;

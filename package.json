@@ -7,9 +7,10 @@
   "scripts": {
     "dev": "tsx watch index.ts",
     "build": "tsc",
-    "test:security": "tsx --test src/module/product/security.test.ts src/config/auth-policy.test.ts",
+    "test:security": "tsx --test src/module/product/security.test.ts src/config/auth-policy.test.ts src/config/admin-provisioning.test.ts src/module/ai/controller.test.ts src/module/upload/security.test.ts",
     "start": "node dist/index.js",
-    "seed:demo": "tsx src/scripts/seed-demo.ts"
+    "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "provision:admin": "tsx src/scripts/provision-admin.ts"
   },
   "keywords": [],
   "author": "",

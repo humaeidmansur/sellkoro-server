@@ -5,14 +5,28 @@ import {
   getProductByIdFromDB,
   removeOwnedProductImage,
 } from "../product/model.js";
+import { getDB } from "../../config/db.js";
 import { deleteStoredImage, uploadImage } from "./image-storage.js";
 
 function validId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-fA-F]{24}$/.test(value);
 }
 
-function ownerMatches(value: unknown, ownerId: string): boolean {
+export function ownerMatches(value: unknown, ownerId: string): boolean {
   return value === ownerId || (value instanceof ObjectId && value.toHexString() === ownerId);
+}
+
+async function currentProfileImage(ownerId: string): Promise<string | undefined> {
+  try {
+    const user = await getDB().collection("user").findOne(
+      { _id: new ObjectId(ownerId) },
+      { projection: { image: 1 } }
+    );
+    return typeof user?.image === "string" ? user.image : undefined;
+  } catch {
+    console.error("Could not read current profile picture");
+    return undefined;
+  }
 }
 
 export async function uploadProfileImage(req: Request, res: Response): Promise<void> {
@@ -23,7 +37,11 @@ export async function uploadProfileImage(req: Request, res: Response): Promise<v
     return;
   }
   try {
+    const previous = await currentProfileImage(ownerId);
     const stored = await uploadImage(file.buffer, "profiles", ownerId);
+    if (previous && previous !== stored.url) {
+      await deleteStoredImage(previous, "profiles", ownerId);
+    }
     res.status(201).json({ success: true, data: { image: stored.url } });
   } catch (error: unknown) {
     const unavailable = error instanceof Error && error.message === "Image storage is not configured";
@@ -34,6 +52,19 @@ export async function uploadProfileImage(req: Request, res: Response): Promise<v
     console.error("Profile image upload failed");
     res.status(502).json({ success: false, message: "Could not store profile image" });
   }
+}
+
+export async function removeProfileImage(req: Request, res: Response): Promise<void> {
+  const ownerId = req.user?.sub;
+  if (!validId(ownerId)) {
+    res.status(401).json({ success: false, message: "A valid authenticated user is required" });
+    return;
+  }
+  const previous = await currentProfileImage(ownerId);
+  if (previous) {
+    await deleteStoredImage(previous, "profiles", ownerId);
+  }
+  res.status(200).json({ success: true, message: "Stored profile image removed" });
 }
 
 export async function uploadProductImages(req: Request, res: Response): Promise<void> {
