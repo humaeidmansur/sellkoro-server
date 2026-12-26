@@ -4,8 +4,7 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./config/auth.js";
 import { getDB } from "./config/db.js";
 import { databaseMiddleware } from "./middleware/databaseMiddleware.js";
-import { verifyToken } from "./middleware/verifyToken.js";
-import { verifyOfficialId } from "./module/auth/official-id.js";
+import verifyOfficialIdRoute from "./module/auth/verify-official-id-route.js";
 import aiRoutes from "./module/ai/route.js";
 import analyticsRoutes from "./module/analytics/route.js";
 import categoryRoutes from "./module/category/route.js";
@@ -37,7 +36,7 @@ app.get("/health", async (_req, res) => {
     }
 });
 app.use(databaseMiddleware);
-app.post("/api/auth/verify-official-id", verifyToken, verifyOfficialId);
+app.use(verifyOfficialIdRoute);
 app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(paymentWebhookRouter);
 app.use(express.json());
